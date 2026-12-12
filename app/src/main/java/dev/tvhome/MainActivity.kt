@@ -29,8 +29,17 @@ class MainActivity : Activity() {
         prefs = Prefs(this)
         painter = WallpaperPainter(this)
         icons = IconCache(this)
+        applyIntentExtras(intent)
         apps = LauncherApps.load(this)
         showHome()
+    }
+
+    /** PC tool / adb can switch the wallpaper: `am start ... --ei wallpaper 2`. */
+    private fun applyIntentExtras(intent: android.content.Intent?) {
+        val wallpaper = intent?.getIntExtra("wallpaper", -1) ?: -1
+        if (wallpaper >= 0) {
+            prefs.wallpaper = wallpaper % 5
+        }
     }
 
     override fun onResume() {
@@ -63,7 +72,10 @@ class MainActivity : Activity() {
 
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
-        showHome()
+        applyIntentExtras(intent)
+        // The TV may re-deliver HOME with new extras: do not rebuild the screen
+        // unless we are actually somewhere else.
+        if (current !== home) showHome() else current?.invalidate()
     }
 
     private fun showHome() {

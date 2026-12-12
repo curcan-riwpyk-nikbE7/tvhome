@@ -56,16 +56,24 @@ class HomeScreen(
         color = COLOR_TEXT
         typeface = UiFont.bold(context)
         textAlign = Paint.Align.CENTER
+        isSubpixelText = false
+        hinting = Paint.HINTING_ON
+        setShadowLayer(10f, 0f, 2f, 0x8C000000.toInt())
     }
     private val clockPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = COLOR_TEXT
         typeface = UiFont.bold(context)
         textAlign = Paint.Align.CENTER
+        isSubpixelText = false
+        hinting = Paint.HINTING_ON
+        // Soft shadow keeps the clock readable over bright parts of a photo.
+        setShadowLayer(12f, 0f, 3f, 0x8C000000.toInt())
     }
     private val infoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = COLOR_TEXT
         typeface = UiFont.regular(context)
         textAlign = Paint.Align.CENTER
+        setShadowLayer(8f, 0f, 2f, 0x8C000000.toInt())
     }
     private val pillText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = COLOR_TEXT
