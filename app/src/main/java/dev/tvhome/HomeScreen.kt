@@ -16,8 +16,8 @@ import java.util.Locale
 
 /**
  * Home screen modelled after the reference launcher: greeting + centred clock,
- * weather-style status line, Wi-Fi/VPN pills, three round actions on the right
- * and a floating dock with a tooltip above the focused icon.
+ * Wi-Fi/VPN pills on the left, PREMIUM pill and round actions on the right,
+ * a dismissible hint card and a floating light dock with a tooltip.
  */
 class HomeScreen(
     context: Context,
@@ -30,22 +30,27 @@ class HomeScreen(
     var onAllApps: (() -> Unit)? = null
     var onSettings: (() -> Unit)? = null
     var onControlPanel: (() -> Unit)? = null
+    var onPremium: (() -> Unit)? = null
 
     private companion object {
-        const val ACT_CONTROL = 0
-        const val ACT_APPS = 1
-        const val ACT_SETTINGS = 2
+        const val ACT_PREMIUM = 0
+        const val ACT_CONTROL = 1
+        const val ACT_APPS = 2
+        const val ACT_SETTINGS = 3
 
         const val KIND_APP = 0
         const val KIND_SETTINGS = 1
         const val KIND_MORE = 2
+
+        const val HINT_MS = 20000L
     }
 
     private class Item(val kind: Int, val entry: AppEntry?, val label: String)
 
     private var inActions = false
     private var dockIndex = 0
-    private var actionIndex = 2
+    private var actionIndex = 3
+    private var hintVisible = !prefs.hintDismissed
 
     private val greetingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = COLOR_TEXT
@@ -54,11 +59,11 @@ class HomeScreen(
     }
     private val clockPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = COLOR_TEXT
-        typeface = Typeface.create("sans-serif-light", Typeface.NORMAL)
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         textAlign = Paint.Align.CENTER
     }
     private val infoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFFE7EDF5.toInt()
+        color = COLOR_TEXT
         typeface = Typeface.create("sans-serif", Typeface.NORMAL)
         textAlign = Paint.Align.CENTER
     }
@@ -67,8 +72,24 @@ class HomeScreen(
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         textAlign = Paint.Align.LEFT
     }
+    private val premiumPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = COLOR_TEXT
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        textAlign = Paint.Align.CENTER
+        letterSpacing = 0.14f
+    }
     private val tooltipPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = COLOR_TEXT
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        textAlign = Paint.Align.CENTER
+    }
+    private val hintTitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFF1B2430.toInt()
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        textAlign = Paint.Align.CENTER
+    }
+    private val hintActionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFF3E6FA8.toInt()
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         textAlign = Paint.Align.CENTER
     }
@@ -92,6 +113,13 @@ class HomeScreen(
             handler.postDelayed(this, 1000L)
         }
     }
+    private val hideHint = Runnable {
+        if (hintVisible) {
+            hintVisible = false
+            prefs.hintDismissed = true
+            invalidate()
+        }
+    }
 
     private fun items(): List<Item> {
         val result = ArrayList<Item>()
@@ -106,10 +134,12 @@ class HomeScreen(
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         handler.post(ticker)
+        if (hintVisible) handler.postDelayed(hideHint, HINT_MS)
     }
 
     override fun onDetachedFromWindow() {
         handler.removeCallbacks(ticker)
+        handler.removeCallbacks(hideHint)
         super.onDetachedFromWindow()
     }
 
@@ -129,7 +159,7 @@ class HomeScreen(
                     true
                 }
                 KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                    if (actionIndex < 2) actionIndex++
+                    if (actionIndex < ACT_SETTINGS) actionIndex++
                     invalidate()
                     true
                 }
@@ -175,6 +205,7 @@ class HomeScreen(
 
     private fun activateAction(index: Int) {
         when (index) {
+            ACT_PREMIUM -> onPremium?.invoke()
             ACT_CONTROL -> onControlPanel?.invoke()
             ACT_APPS -> onAllApps?.invoke()
             else -> onSettings?.invoke()
@@ -204,31 +235,37 @@ class HomeScreen(
         drawActions(canvas, w, h)
         drawClock(canvas, w, h)
         drawDock(canvas, w, h)
+        drawHintCard(canvas, w, h)
     }
+
+    // ---------------------------------------------------------------- pills
 
     private fun drawStatusPills(canvas: Canvas, w: Float, h: Float) {
-        val textSize = h * 0.026f
-        pillText.textSize = textSize
-        val padX = w * 0.045f
+        val padX = w * 0.038f
         val centerY = h * 0.075f
-        var x = padX
-
-        val wifiOn = isWifiConnected()
-        val vpnOn = isVpnActive()
-
-        x = drawPill(canvas, x, centerY, "Wi-Fi", wifiOn, h, false)
-        drawPill(canvas, x + w * 0.012f, centerY, "VPN", vpnOn, h, true)
+        val wifi = drawPill(canvas, padX, centerY, "Wi-Fi", isWifiConnected(), h, false)
+        if (isVpnActive()) {
+            drawPill(canvas, wifi + w * 0.010f, centerY, "VPN", true, h, true)
+        }
     }
 
-    private fun drawPill(canvas: Canvas, left: Float, centerY: Float, label: String, active: Boolean, h: Float, vpn: Boolean): Float {
-        val textSize = h * 0.026f
+    private fun drawPill(
+        canvas: Canvas,
+        left: Float,
+        centerY: Float,
+        label: String,
+        active: Boolean,
+        h: Float,
+        vpn: Boolean,
+    ): Float {
+        val textSize = h * 0.024f
         pillText.textSize = textSize
-        val iconSize = textSize * 1.15f
-        val padding = textSize * 0.85f
-        val width = padding + iconSize + textSize * 0.55f + pillText.measureText(label) + padding
-        val height = TextHeight(textSize)
+        val iconSize = textSize * 1.1f
+        val padding = textSize * 0.9f
+        val width = padding + iconSize + textSize * 0.5f + pillText.measureText(label) + padding
+        val height = textSize * 2.2f
         val top = centerY - height / 2f
-        val bg = if (active) 0x8C3E6FA8.toInt() else 0x66101418
+        val bg = if (active) 0x8C3E6FA8.toInt() else 0x59101418
 
         fillPaint.color = bg
         roundRect(canvas, left, top, left + width, top + height, height / 2f, fillPaint)
@@ -237,15 +274,35 @@ class HomeScreen(
         roundRect(canvas, left, top, left + width, top + height, height / 2f, strokePaint)
 
         val iconCx = left + padding + iconSize / 2f
-        val iconColor = if (active) COLOR_TEXT else 0x99E7EDF5.toInt()
-        if (vpn) drawShieldGlyph(canvas, iconCx, centerY, iconSize, active) else drawWifiGlyph(canvas, iconCx, centerY, iconSize, iconColor)
-        pillText.color = if (active) COLOR_TEXT else 0x99E7EDF5.toInt()
-        canvas.drawText(label, left + padding + iconSize + textSize * 0.55f, centerY - (pillText.descent() + pillText.ascent()) / 2f, pillText)
+        val iconColor = if (active) COLOR_TEXT else 0xCCE7EDF5.toInt()
+        if (vpn) drawShieldGlyph(canvas, iconCx, centerY, iconSize, iconColor)
+        else drawWifiGlyph(canvas, iconCx, centerY, iconSize, iconColor)
+        pillText.color = if (active) COLOR_TEXT else 0xE6E7EDF5.toInt()
+        canvas.drawText(
+            label,
+            left + padding + iconSize + textSize * 0.5f,
+            centerY - (pillText.descent() + pillText.ascent()) / 2f,
+            pillText,
+        )
         return left + width
     }
 
-    private fun drawShieldGlyph(canvas: Canvas, cx: Float, cy: Float, size: Float, active: Boolean) {
-        glyphPaint.color = if (active) COLOR_TEXT else 0x99E7EDF5.toInt()
+    private fun drawWifiGlyph(canvas: Canvas, cx: Float, cy: Float, size: Float, color: Int) {
+        glyphPaint.color = color
+        glyphPaint.style = Paint.Style.STROKE
+        glyphPaint.strokeWidth = size * 0.12f
+        val baseY = cy + size * 0.30f
+        for (i in 0..2) {
+            val r = size * (0.58f - i * 0.18f)
+            canvas.drawArc(RectF(cx - r, baseY - r, cx + r, baseY + r), 225f, 90f, false, glyphPaint)
+        }
+        glyphPaint.style = Paint.Style.FILL
+        canvas.drawCircle(cx, baseY, size * 0.08f, glyphPaint)
+        glyphPaint.style = Paint.Style.STROKE
+    }
+
+    private fun drawShieldGlyph(canvas: Canvas, cx: Float, cy: Float, size: Float, color: Int) {
+        glyphPaint.color = color
         glyphPaint.style = Paint.Style.STROKE
         glyphPaint.strokeWidth = size * 0.10f
         val path = android.graphics.Path().apply {
@@ -258,45 +315,47 @@ class HomeScreen(
             close()
         }
         canvas.drawPath(path, glyphPaint)
-        glyphPaint.strokeWidth = dp(1.5f)
     }
 
-    private fun TextHeight(size: Float): Float = size * 2.2f
-
-    private fun drawWifiGlyph(canvas: Canvas, cx: Float, cy: Float, size: Float, color: Int) {
-        glyphPaint.color = color
-        glyphPaint.style = Paint.Style.STROKE
-        glyphPaint.strokeWidth = size * 0.12f
-        val baseY = cy + size * 0.30f
-        for (i in 0..2) {
-            val r = size * (0.56f - i * 0.17f)
-            canvas.drawArc(RectF(cx - r, baseY - r, cx + r, baseY + r), 225f, 90f, false, glyphPaint)
-        }
-        glyphPaint.style = Paint.Style.FILL
-        canvas.drawCircle(cx, baseY, size * 0.075f, glyphPaint)
-        glyphPaint.style = Paint.Style.STROKE
-        glyphPaint.strokeWidth = dp(1.5f)
-    }
+    // -------------------------------------------------------------- actions
 
     private fun drawActions(canvas: Canvas, w: Float, h: Float) {
-        val radius = h * 0.032f
-        val gap = w * 0.016f
-        val top = h * 0.075f
+        val radius = h * 0.030f
+        val gap = w * 0.013f
+        val cy = h * 0.075f
         val accent = painter.accent(prefs.wallpaper)
+        val rightEdge = w - w * 0.035f
+
+        // premium pill sits left of the round buttons
+        val pillHeight = radius * 1.55f
+        premiumPaint.textSize = h * 0.020f
+        val pillWidth = premiumPaint.measureText("PREMIUM") + h * 0.075f
+        val pillRight = rightEdge - 3 * (2 * radius) - 2 * gap - gap * 1.4f
+        val pillLeft = pillRight - pillWidth
+        val pillTop = cy - pillHeight / 2f
+        val premiumFocused = inActions && actionIndex == ACT_PREMIUM
+        fillPaint.color = if (premiumFocused) 0xCC2B3B4E.toInt() else 0x33FFFFFF
+        roundRect(canvas, pillLeft, pillTop, pillRight, pillTop + pillHeight, pillHeight / 2f, fillPaint)
+        strokePaint.color = if (premiumFocused) accent else 0x40FFFFFF
+        strokePaint.strokeWidth = if (premiumFocused) dp(2f) else dp(1f)
+        roundRect(canvas, pillLeft, pillTop, pillRight, pillTop + pillHeight, pillHeight / 2f, strokePaint)
+        canvas.drawText("PREMIUM", (pillLeft + pillRight) / 2f, cy - (premiumPaint.descent() + premiumPaint.ascent()) / 2f, premiumPaint)
+
         for (i in 0..2) {
-            val cx = w - w * 0.045f - radius - (2 - i) * (radius * 2f + gap)
-            val focused = inActions && actionIndex == i
+            val act = i + 1
+            val cx = rightEdge - radius - (2 - i) * (2 * radius + gap)
+            val focused = inActions && actionIndex == act
             fillPaint.color = if (focused) 0xCC2B3B4E.toInt() else 0x4D14181C
-            canvas.drawCircle(cx, top, radius, fillPaint)
+            canvas.drawCircle(cx, cy, radius, fillPaint)
             strokePaint.color = if (focused) accent else 0x33FFFFFF
             strokePaint.strokeWidth = if (focused) dp(2.2f) else dp(1f)
-            canvas.drawCircle(cx, top, radius, strokePaint)
+            canvas.drawCircle(cx, cy, radius, strokePaint)
 
-            glyphPaint.color = if (focused) COLOR_TEXT else 0xFFDCE6F0.toInt()
-            when (i) {
-                ACT_CONTROL -> drawSlidersGlyph(canvas, cx, top, radius)
-                ACT_APPS -> drawGridGlyph(canvas, cx, top, radius)
-                else -> drawGearGlyph(canvas, cx, top, radius)
+            glyphPaint.color = if (focused) COLOR_TEXT else 0xFFE3EBF3.toInt()
+            when (act) {
+                ACT_CONTROL -> drawSlidersGlyph(canvas, cx, cy, radius)
+                ACT_APPS -> drawGridGlyph(canvas, cx, cy, radius)
+                else -> drawGearGlyph(canvas, cx, cy, radius)
             }
         }
     }
@@ -344,34 +403,39 @@ class HomeScreen(
         }
     }
 
+    // ---------------------------------------------------------------- clock
+
     private fun drawClock(canvas: Canvas, w: Float, h: Float) {
         if (clock24 != prefs.clock24) {
             clock24 = prefs.clock24
             timeFormat = formatter(clock24)
         }
         val now = Date()
-        val accent = painter.accent(prefs.wallpaper)
 
-        greetingPaint.textSize = h * 0.040f
-        greetingPaint.color = COLOR_TEXT
-        canvas.drawText(greeting(now.hours), w / 2f, h * 0.20f, greetingPaint)
+        greetingPaint.textSize = h * 0.036f
+        canvas.drawText(greeting(now.hours), w / 2f, h * 0.435f, greetingPaint)
 
-        clockPaint.textSize = minOf(h * 0.155f, w * 0.115f)
+        clockPaint.textSize = minOf(h * 0.150f, w * 0.110f)
         var time = timeFormat.format(now)
         if (!prefs.clock24) time = time.lowercase(Locale.getDefault())
-        canvas.drawText(time, w / 2f, h * 0.335f, clockPaint)
+        canvas.drawText(time, w / 2f, h * 0.560f, clockPaint)
 
         var line = dateFormat.format(now).replaceFirstChar { it.titlecase(Locale("ru", "RU")) }
         if (prefs.city.isNotBlank()) line += "  ·  ${prefs.city}"
         if (prefs.temperature.isNotBlank()) line += " ${prefs.temperature}"
-        infoPaint.textSize = h * 0.030f
-        canvas.drawText(line, w / 2f, h * 0.385f, infoPaint)
+        infoPaint.textSize = h * 0.028f
+        canvas.drawText(line, w / 2f, h * 0.625f, infoPaint)
 
         if (prefs.showSeconds) {
-            infoPaint.textSize = h * 0.022f
+            infoPaint.textSize = h * 0.020f
             infoPaint.color = COLOR_TEXT_DIM
-            canvas.drawText(SimpleDateFormat("ss", Locale.getDefault()).format(now), w / 2f, h * 0.415f, infoPaint)
-            infoPaint.color = 0xFFE7EDF5.toInt()
+            canvas.drawText(
+                SimpleDateFormat("ss", Locale.getDefault()).format(now),
+                w / 2f + clockPaint.measureText(time) * 0.5f + h * 0.03f,
+                h * 0.560f,
+                infoPaint,
+            )
+            infoPaint.color = COLOR_TEXT
         }
     }
 
@@ -382,21 +446,24 @@ class HomeScreen(
         else -> "Доброй ночи"
     }
 
+    // ----------------------------------------------------------------- dock
+
     private fun drawDock(canvas: Canvas, w: Float, h: Float) {
         val dock = items()
-        val size = minOf(h * 0.115f, w * 0.072f)
-        val gap = size * 0.24f
-        val padding = size * 0.42f
+        val size = minOf(h * 0.105f, w * 0.066f)
+        val gap = size * 0.22f
+        val padding = size * 0.30f
         val totalWidth = dock.size * size + (dock.size - 1) * gap + padding * 2f
         val panelLeft = (w - totalWidth) / 2f
-        val panelTop = h - h * 0.075f - size - padding * 2f
+        val panelTop = h - h * 0.070f - size - padding * 2f
         val panelBottom = panelTop + size + padding * 2f
+        val radius = (panelBottom - panelTop) / 2.6f
 
-        fillPaint.color = 0x66101418
-        roundRect(canvas, panelLeft, panelTop, panelLeft + totalWidth, panelBottom, (panelBottom - panelTop) / 2.4f, fillPaint)
-        strokePaint.color = 0x26FFFFFF
+        fillPaint.color = 0xD9EFF2F6.toInt()
+        roundRect(canvas, panelLeft, panelTop, panelLeft + totalWidth, panelBottom, radius, fillPaint)
+        strokePaint.color = 0x33FFFFFF
         strokePaint.strokeWidth = dp(1f)
-        roundRect(canvas, panelLeft, panelTop, panelLeft + totalWidth, panelBottom, (panelBottom - panelTop) / 2.4f, strokePaint)
+        roundRect(canvas, panelLeft, panelTop, panelLeft + totalWidth, panelBottom, radius, strokePaint)
 
         val accent = painter.accent(prefs.wallpaper)
         val iconTop = panelTop + padding
@@ -405,6 +472,14 @@ class HomeScreen(
             val rect = RectF(left, iconTop, left + size, iconTop + size)
             val item = dock[i]
             val focused = !inActions && dockIndex == i
+
+            if (focused) {
+                fillPaint.color = 0xFFFFFFFF.toInt()
+                roundRect(canvas, rect.left - gap * 0.55f, rect.top - gap * 0.55f, rect.right + gap * 0.55f, rect.bottom + gap * 0.55f, size * 0.32f, fillPaint)
+                strokePaint.color = accent
+                strokePaint.strokeWidth = dp(2f)
+                roundRect(canvas, rect.left - gap * 0.55f, rect.top - gap * 0.55f, rect.right + gap * 0.55f, rect.bottom + gap * 0.55f, size * 0.32f, strokePaint)
+            }
 
             when (item.kind) {
                 KIND_APP -> {
@@ -417,16 +492,16 @@ class HomeScreen(
                     }
                 }
                 KIND_SETTINGS -> {
-                    fillPaint.color = 0xCC1B2836.toInt()
+                    fillPaint.color = 0xFFDCE3EC.toInt()
                     roundRect(canvas, rect.left, rect.top, rect.right, rect.bottom, size * 0.26f, fillPaint)
-                    glyphPaint.color = COLOR_TEXT
+                    glyphPaint.color = 0xFF2A3138.toInt()
                     drawGearGlyph(canvas, rect.centerX(), rect.centerY(), size * 0.5f)
                 }
                 else -> {
-                    fillPaint.color = 0xCC1B2836.toInt()
+                    fillPaint.color = 0xFFDCE3EC.toInt()
                     roundRect(canvas, rect.left, rect.top, rect.right, rect.bottom, size * 0.26f, fillPaint)
-                    fillPaint.color = COLOR_TEXT
-                    val dot = size * 0.055f
+                    fillPaint.color = 0xFF2A3138.toInt()
+                    val dot = size * 0.050f
                     for (k in -1..1) {
                         canvas.drawCircle(rect.centerX() + k * dot * 2.6f, rect.centerY(), dot, fillPaint)
                     }
@@ -434,21 +509,13 @@ class HomeScreen(
             }
 
             if (focused) {
-                strokePaint.color = 0xFFFFFFFF.toInt()
-                strokePaint.strokeWidth = dp(2.4f)
-                roundRect(canvas, rect.left - dp(3f), rect.top - dp(3f), rect.right + dp(3f), rect.bottom + dp(3f), size * 0.30f, strokePaint)
-                drawTooltip(canvas, item.label, rect.centerX(), rect.top - h * 0.045f, h)
+                drawTooltip(canvas, item.label, rect.centerX(), rect.top - h * 0.055f, h)
             }
-        }
-
-        // keep the accent used for the greeting consistent with the current item
-        if (dock.isEmpty()) {
-            fillPaint.color = accent
         }
     }
 
     private fun drawTooltip(canvas: Canvas, label: String, cx: Float, centerY: Float, h: Float) {
-        tooltipPaint.textSize = h * 0.026f
+        tooltipPaint.textSize = h * 0.025f
         val padding = tooltipPaint.textSize * 0.9f
         val width = tooltipPaint.measureText(label) + padding * 2f
         val height = tooltipPaint.textSize * 2.0f
@@ -460,6 +527,28 @@ class HomeScreen(
         roundRect(canvas, left, centerY - height / 2f, left + width, centerY + height / 2f, height * 0.3f, strokePaint)
         canvas.drawText(label, cx, centerY - (tooltipPaint.descent() + tooltipPaint.ascent()) / 2f, tooltipPaint)
     }
+
+    // ------------------------------------------------------------ hint card
+
+    private fun drawHintCard(canvas: Canvas, w: Float, h: Float) {
+        if (!hintVisible) return
+        val cardWidth = minOf(w * 0.22f, dp(420f))
+        val cardHeight = h * 0.115f
+        val right = w - w * 0.035f
+        val left = right - cardWidth
+        val bottom = h - h * 0.070f - minOf(h * 0.105f, w * 0.066f) * 1.6f - h * 0.09f
+        val top = bottom - cardHeight
+
+        fillPaint.color = 0xE5F4F6FA.toInt()
+        roundRect(canvas, left, top, right, bottom, cardHeight * 0.22f, fillPaint)
+
+        hintTitlePaint.textSize = h * 0.024f
+        canvas.drawText("TV Home заменил старый экран?", (left + right) / 2f, top + cardHeight * 0.40f, hintTitlePaint)
+        hintActionPaint.textSize = h * 0.024f
+        canvas.drawText("Настроить как главный", (left + right) / 2f, top + cardHeight * 0.74f, hintActionPaint)
+    }
+
+    // ------------------------------------------------------------ system
 
     private fun isWifiConnected(): Boolean = runCatching {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager

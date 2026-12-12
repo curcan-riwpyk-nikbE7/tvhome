@@ -7,7 +7,7 @@ class Prefs(context: Context) {
     private val sp = context.getSharedPreferences("tvhome", Context.MODE_PRIVATE)
 
     var wallpaper: Int
-        get() = sp.getInt(KEY_WALLPAPER, 0)
+        get() = sp.getInt(KEY_WALLPAPER, 4)
         set(value) = sp.edit().putInt(KEY_WALLPAPER, value).apply()
 
     var clock24: Boolean
@@ -42,6 +42,11 @@ class Prefs(context: Context) {
         get() = sp.getString(KEY_TEMP, "") ?: ""
         set(value) = sp.edit().putString(KEY_TEMP, value).apply()
 
+    /** The "TV Home replaced your old home" card on the right side. */
+    var hintDismissed: Boolean
+        get() = sp.getBoolean(KEY_HINT, false)
+        set(value) = sp.edit().putBoolean(KEY_HINT, value).apply()
+
     private companion object {
         const val KEY_WALLPAPER = "wallpaper"
         const val KEY_CLOCK24 = "clock24"
@@ -51,5 +56,6 @@ class Prefs(context: Context) {
         const val KEY_DIM = "dim"
         const val KEY_CITY = "city"
         const val KEY_TEMP = "temp"
+        const val KEY_HINT = "hint"
     }
 }

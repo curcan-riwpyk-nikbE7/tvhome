@@ -25,3 +25,8 @@ dist/
 
 # raw emulator screenshots (curated copies live in docs/screens)
 shots/
+
+# local helper files
+release.json
+release.id
+release.url

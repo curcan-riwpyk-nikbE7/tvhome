@@ -1,6 +1,7 @@
 package dev.tvhome
 
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
@@ -19,28 +20,42 @@ import kotlin.random.Random
  * gradients and simple geometry, so the APK stays small and there is nothing to
  * license.
  */
-class WallpaperPainter {
+class WallpaperPainter(private val context: android.content.Context) {
 
     private var cached: Bitmap? = null
     private var cachedW = 0
     private var cachedH = 0
     private var cachedTheme = -1
     private var noise: Bitmap? = null
+    private var photo: Bitmap? = null
+    private var photoLoaded = false
 
-    fun count(): Int = 4
+    fun count(): Int = 5
 
     fun name(index: Int): String = when (index % count()) {
-        0 -> "РЎСѓРјРµСЂРєРё"
-        1 -> "РђРІСЂРѕСЂР°"
-        2 -> "Р“РµРѕРјРµС‚СЂРёСЏ"
-        else -> "РќРѕС‡СЊ"
+        0 -> "Сумерки"
+        1 -> "Аврора"
+        2 -> "Геометрия"
+        3 -> "Ночь"
+        else -> "Фото"
     }
 
     fun accent(index: Int): Int = when (index % count()) {
         0 -> Color.rgb(0x7F, 0xD1, 0xFF)
         1 -> Color.rgb(0x6E, 0xE7, 0xC4)
         2 -> Color.rgb(0xFF, 0xB8, 0x6B)
-        else -> Color.rgb(0x9C, 0xB4, 0xFF)
+        3 -> Color.rgb(0x9C, 0xB4, 0xFF)
+        else -> Color.rgb(0xC9, 0xD8, 0xFF)
+    }
+
+    /** Optional photo wallpaper shipped in assets/wallpapers/photo.jpg. */
+    private fun photoBitmap(): Bitmap? {
+        if (photoLoaded) return photo
+        photoLoaded = true
+        photo = runCatching {
+            context.assets.open("wallpapers/photo.jpg").use { BitmapFactory.decodeStream(it) }
+        }.getOrNull()
+        return photo
     }
 
     fun bitmap(width: Int, height: Int, theme: Int): Bitmap {
@@ -55,7 +70,11 @@ class WallpaperPainter {
             0 -> dusk(canvas, width, height)
             1 -> aurora(canvas, width, height)
             2 -> geometry(canvas, width, height)
-            else -> night(canvas, width, height)
+            3 -> night(canvas, width, height)
+            else -> {
+                val image = photoBitmap()
+                if (image != null) drawPhoto(canvas, width, height, image) else dusk(canvas, width, height)
+            }
         }
         grain(canvas, width, height)
         vignette(canvas, width, height)
@@ -64,6 +83,25 @@ class WallpaperPainter {
         cachedH = height
         cachedTheme = t
         return bitmap
+    }
+
+    private fun drawPhoto(canvas: Canvas, w: Int, h: Int, image: Bitmap) {
+        val scale = maxOf(w.toFloat() / image.width, h.toFloat() / image.height)
+        val dw = image.width * scale
+        val dh = image.height * scale
+        val left = (w - dw) / 2f
+        val top = (h - dh) / 2f
+        val paint = Paint(Paint.FILTER_BITMAP_FLAG).apply { isFilterBitmap = true }
+        canvas.drawBitmap(image, null, RectF(left, top, left + dw, top + dh), paint)
+
+        val scrim = Paint(Paint.ANTI_ALIAS_FLAG)
+        scrim.shader = LinearGradient(
+            0f, 0f, 0f, h * 0.55f,
+            intArrayOf(0x4D000000, 0x1A000000, 0x00000000),
+            floatArrayOf(0f, 0.45f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawRect(0f, 0f, w.toFloat(), h * 0.55f, scrim)
     }
 
     private fun Paint.fill(color: Int): Paint = apply {

@@ -21,7 +21,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
-        painter = WallpaperPainter()
+        painter = WallpaperPainter(this)
         icons = IconCache(this)
         apps = LauncherApps.load(this)
         showHome()
@@ -44,8 +44,12 @@ class MainActivity : Activity() {
     private fun showHome() {
         val screen = HomeScreen(this, prefs, apps, icons, painter).apply {
             onAllApps = { showAllApps() }
-            onSettings = { showSettings() }
+            onSettings = {
+                prefs.hintDismissed = true
+                showSettings()
+            }
             onControlPanel = { showControlPanel() }
+            onPremium = { show(PremiumScreen(this@MainActivity, painter, prefs)) }
         }
         home = screen
         show(screen)
