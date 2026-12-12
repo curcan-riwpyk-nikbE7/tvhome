@@ -2,6 +2,7 @@ package dev.tvhome
 
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
@@ -96,6 +97,11 @@ class HomeScreen(
         typeface = UiFont.bold(context)
         textAlign = Paint.Align.CENTER
     }
+    private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = COLOR_TEXT
+        typeface = UiFont.medium(context)
+        textAlign = Paint.Align.CENTER
+    }
     private val hintTitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xFF1B2430.toInt()
         typeface = UiFont.bold(context)
@@ -122,9 +128,67 @@ class HomeScreen(
     private val handler = Handler(Looper.getMainLooper())
     private val ticker = object : Runnable {
         override fun run() {
+            rotateWallpaperIfDue()
             invalidate()
             handler.postDelayed(this, 1000L)
         }
+    }
+
+    private var themeCache: Theme? = null
+    private var themeCacheId: String? = null
+
+    /** Bundled theme from assets (cleanyourtv format), resolved once per id. */
+    private fun theme(): Theme? {
+        val id = prefs.themeId
+        if (id == "procedural") return null
+        if (themeCacheId != id) {
+            themeCacheId = id
+            themeCache = ThemeStore.byId(context, id)
+        }
+        return themeCache
+    }
+
+    private fun currentWallpaperPath(): String? {
+        val theme = theme() ?: return null
+        if (theme.wallpapers.isEmpty()) return null
+        return theme.wallpapers[Math.floorMod(prefs.wallpaperIndex, theme.wallpapers.size)]
+    }
+
+    /** Theme rotation: `wallpaper_rotation_minutes` decides how often the picture changes. */
+    private fun rotateWallpaperIfDue() {
+        val theme = theme() ?: return
+        if (theme.wallpapers.size < 2 || theme.rotationMinutes <= 0) return
+        val now = System.currentTimeMillis()
+        val last = prefs.wallpaperAt
+        if (last == 0L) {
+            prefs.wallpaperAt = now
+            return
+        }
+        if (now - last < theme.rotationMinutes * 60_000L) return
+        val size = theme.wallpapers.size
+        val next = if (theme.shuffle) {
+            (prefs.wallpaperIndex + 1 + (Math.random() * (size - 1)).toInt()) % size
+        } else {
+            (prefs.wallpaperIndex + 1) % size
+        }
+        prefs.wallpaperIndex = next
+        prefs.wallpaperAt = now
+    }
+
+    private fun items(): List<Item> {
+        val theme = theme()
+        val pinned = theme?.dockApps.orEmpty()
+            .mapNotNull { packageName -> apps.firstOrNull { it.packageName == packageName } }
+        val chosen = if (pinned.size >= 2) {
+            pinned
+        } else {
+            apps.take(prefs.dockSlots.coerceIn(1, (theme?.columns ?: 6).coerceIn(3, 8)))
+        }
+        val result = ArrayList<Item>()
+        for (entry in chosen) result.add(Item(KIND_APP, entry, entry.label))
+        result.add(Item(KIND_SETTINGS, null, "Настройки"))
+        result.add(Item(KIND_MORE, null, "Все приложения"))
+        return result
     }
     private val hideHint = Runnable {
         if (hintVisible) {
@@ -132,16 +196,6 @@ class HomeScreen(
             prefs.hintDismissed = true
             invalidate()
         }
-    }
-
-    private fun items(): List<Item> {
-        val result = ArrayList<Item>()
-        for (entry in apps.take(prefs.dockSlots.coerceIn(1, 8))) {
-            result.add(Item(KIND_APP, entry, entry.label))
-        }
-        result.add(Item(KIND_SETTINGS, null, "Настройки"))
-        result.add(Item(KIND_MORE, null, "Все приложения"))
-        return result
     }
 
     override fun onAttachedToWindow() {
@@ -238,7 +292,35 @@ class HomeScreen(
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
 
-        canvas.drawBitmap(painter.bitmap(width, height, prefs.wallpaper), 0f, 0f, null)
+        val theme = theme()
+        val wallpaperPath = currentWallpaperPath()
+        val themed = wallpaperPath?.let {
+            painter.themeWallpaper(context, width, height, it, maxOf(theme?.dim ?: 0, 16))
+        }
+        if (themed != null) {
+            canvas.drawBitmap(themed, 0f, 0f, null)
+        } else {
+            canvas.drawBitmap(painter.bitmap(width, height, prefs.wallpaper), 0f, 0f, null)
+        }
+        // Soft scrims keep text and glass readable over bright wallpapers.
+        val centerScrim = Paint(Paint.ANTI_ALIAS_FLAG)
+        centerScrim.shader = android.graphics.RadialGradient(
+            w / 2f, h * 0.48f, w * 0.42f,
+            intArrayOf(0x7A000000, 0x38000000, 0x00000000),
+            floatArrayOf(0f, 0.6f, 1f),
+            android.graphics.Shader.TileMode.CLAMP,
+        )
+        canvas.drawRect(0f, 0f, w, h * 0.78f, centerScrim)
+
+        val dockScrim = Paint(Paint.ANTI_ALIAS_FLAG)
+        dockScrim.shader = android.graphics.LinearGradient(
+            0f, h * 0.60f, 0f, h,
+            intArrayOf(0x00000000, 0x4D000000, 0x8C000000.toInt()),
+            null,
+            android.graphics.Shader.TileMode.CLAMP,
+        )
+        canvas.drawRect(0f, h * 0.60f, w, h, dockScrim)
+
         if (prefs.eveningDim) {
             fillPaint.color = 0x8C000000.toInt()
             canvas.drawRect(0f, 0f, w, h, fillPaint)
@@ -463,98 +545,108 @@ class HomeScreen(
 
     private fun drawDock(canvas: Canvas, w: Float, h: Float) {
         val dock = items()
-        val size = minOf(h * 0.105f, w * 0.066f)
-        val gap = size * 0.22f
-        val padding = size * 0.30f
-        val totalWidth = dock.size * size + (dock.size - 1) * gap + padding * 2f
-        val panelLeft = (w - totalWidth) / 2f
-        val panelTop = h - h * 0.070f - size - padding * 2f
-        val panelBottom = panelTop + size + padding * 2f
-        val radius = (panelBottom - panelTop) / 2.6f
+        val theme = theme()
+        val wallpaperPath = currentWallpaperPath()
+        val dark = if (wallpaperPath != null) {
+            painter.assetIsDark(context, wallpaperPath)
+        } else {
+            painter.isDark(prefs.wallpaper)
+        }
 
-        // The panel follows the wallpaper: dark glass on dark scenes, light glass on photos.
-        val dark = painter.isDark(prefs.wallpaper)
+        val count = dock.size
+        val gap = w * 0.010f
+        val tileW = minOf(h * 0.175f, (w * 0.94f - (count - 1) * gap) / count)
+        val tileH = h * 0.150f
+        val padding = h * 0.024f
+        val panelW = count * tileW + (count - 1) * gap + padding * 2f
+        val panelH = tileH + padding * 2f
+        val panelLeft = (w - panelW) / 2f
+        val panelTop = h - h * 0.055f - panelH
+        val panelBottom = panelTop + panelH
+        val radius = panelH * 0.26f
+
+        // dock_glass / dock_opacity from the theme config
+        val opacity = (theme?.dockOpacity ?: 40).coerceIn(12, 96)
+        val alpha = opacity * 255 / 100
+        val panelColor = if (dark) {
+            Color.argb(alpha, 0x0B, 0x11, 0x18)
+        } else {
+            Color.argb(alpha, 0xEF, 0xF2, 0xF6)
+        }
         val accent = painter.accent(prefs.wallpaper)
-        val panelColor = if (dark) 0xB30B1118.toInt() else 0xD9EFF2F6.toInt()
-        val panelBorder = if (dark) 0x2EFFFFFF else 0x26000000
-        val tileColor = if (dark) 0x33FFFFFF else 0xFFE4EAF1.toInt()
-        val tileGlyph = if (dark) 0xFFE6EEF7.toInt() else 0xFF2A3138.toInt()
-        val focusFill = if (dark) 0x59FFFFFF else 0xFFFFFFFF.toInt()
 
         fillPaint.color = panelColor
-        roundRect(canvas, panelLeft, panelTop, panelLeft + totalWidth, panelBottom, radius, fillPaint)
-        strokePaint.color = panelBorder
-        strokePaint.strokeWidth = dp(1f)
-        roundRect(canvas, panelLeft, panelTop, panelLeft + totalWidth, panelBottom, radius, strokePaint)
+        roundRect(canvas, panelLeft, panelTop, panelLeft + panelW, panelBottom, radius, fillPaint)
+        strokePaint.color = if (dark) 0x33FFFFFF else 0x26000000
+        strokePaint.strokeWidth = dp(1.2f)
+        roundRect(canvas, panelLeft, panelTop, panelLeft + panelW, panelBottom, radius, strokePaint)
 
-        val iconTop = panelTop + padding
+        val tileTop = panelTop + padding
         for (i in dock.indices) {
-            val left = panelLeft + padding + i * (size + gap)
-            val rect = RectF(left, iconTop, left + size, iconTop + size)
+            val left = panelLeft + padding + i * (tileW + gap)
+            val tile = RectF(left, tileTop, left + tileW, tileTop + tileH)
             val item = dock[i]
             val focused = !inActions && dockIndex == i
 
-            if (focused) {
-                val inset = gap * 0.55f
-                fillPaint.color = focusFill
-                roundRect(canvas, rect.left - inset, rect.top - inset, rect.right + inset, rect.bottom + inset, size * 0.32f, fillPaint)
-                strokePaint.color = accent
-                strokePaint.strokeWidth = dp(2.2f)
-                roundRect(canvas, rect.left - inset, rect.top - inset, rect.right + inset, rect.bottom + inset, size * 0.32f, strokePaint)
+            fillPaint.color = when {
+                focused && dark -> 0x66FFFFFF
+                focused -> 0xFFFFFFFF.toInt()
+                dark -> 0x1FFFFFFF
+                else -> 0x14000000
             }
+            roundRect(canvas, tile.left, tile.top, tile.right, tile.bottom, tileW * 0.14f, fillPaint)
+            if (focused) {
+                strokePaint.color = accent
+                strokePaint.strokeWidth = dp(2.4f)
+                roundRect(canvas, tile.left, tile.top, tile.right, tile.bottom, tileW * 0.14f, strokePaint)
+            }
+
+            val iconSize = tileH * 0.50f
+            val iconRect = RectF(
+                tile.centerX() - iconSize / 2f,
+                tile.top + tileH * 0.13f,
+                tile.centerX() + iconSize / 2f,
+                tile.top + tileH * 0.13f + iconSize,
+            )
+            val labelSize = minOf(h * 0.021f, tileW * 0.11f)
+            labelPaint.textSize = labelSize
+            labelPaint.color = if (dark) 0xFFFFFFFF.toInt() else 0xFF1B2430.toInt()
 
             when (item.kind) {
                 KIND_APP -> {
                     val bitmap = item.entry?.let { icons.icon(it) }
                     if (bitmap != null) {
-                        canvas.drawBitmap(bitmap, null, rect, null)
+                        canvas.drawBitmap(bitmap, null, iconRect, null)
                     } else {
-                        // Some TV apps ship a blank icon: show the first letter instead.
-                        fillPaint.color = tileColor
-                        roundRect(canvas, rect.left, rect.top, rect.right, rect.bottom, size * 0.26f, fillPaint)
-                        letterPaint.color = tileGlyph
-                        letterPaint.textSize = size * 0.46f
+                        fillPaint.color = if (dark) 0x33FFFFFF else 0xFFDCE3EC.toInt()
+                        roundRect(canvas, iconRect.left, iconRect.top, iconRect.right, iconRect.bottom, iconSize * 0.26f, fillPaint)
+                        letterPaint.color = if (dark) 0xF2EDF3F8.toInt() else 0xFF2A3138.toInt()
+                        letterPaint.textSize = iconSize * 0.46f
                         val title = item.entry?.label?.take(1)?.uppercase(Locale.getDefault()) ?: "?"
-                        val baseline = rect.centerY() - (letterPaint.descent() + letterPaint.ascent()) / 2f
-                        canvas.drawText(title, rect.centerX(), baseline, letterPaint)
+                        val baseline = iconRect.centerY() - (letterPaint.descent() + letterPaint.ascent()) / 2f
+                        canvas.drawText(title, iconRect.centerX(), baseline, letterPaint)
                     }
                 }
                 KIND_SETTINGS -> {
-                    fillPaint.color = tileColor
-                    roundRect(canvas, rect.left, rect.top, rect.right, rect.bottom, size * 0.26f, fillPaint)
-                    glyphPaint.color = tileGlyph
-                    drawGearGlyph(canvas, rect.centerX(), rect.centerY(), size * 0.5f)
+                    fillPaint.color = if (dark) 0x26FFFFFF else 0xFFDCE3EC.toInt()
+                    roundRect(canvas, iconRect.left, iconRect.top, iconRect.right, iconRect.bottom, iconSize * 0.26f, fillPaint)
+                    glyphPaint.color = if (dark) 0xF2EDF3F8.toInt() else 0xFF2A3138.toInt()
+                    drawGearGlyph(canvas, iconRect.centerX(), iconRect.centerY(), iconSize * 0.62f)
                 }
                 else -> {
-                    fillPaint.color = tileColor
-                    roundRect(canvas, rect.left, rect.top, rect.right, rect.bottom, size * 0.26f, fillPaint)
-                    fillPaint.color = tileGlyph
-                    val dot = size * 0.050f
+                    fillPaint.color = if (dark) 0x26FFFFFF else 0xFFDCE3EC.toInt()
+                    roundRect(canvas, iconRect.left, iconRect.top, iconRect.right, iconRect.bottom, iconSize * 0.26f, fillPaint)
+                    fillPaint.color = if (dark) 0xF2EDF3F8.toInt() else 0xFF2A3138.toInt()
+                    val dot = iconSize * 0.075f
                     for (k in -1..1) {
-                        canvas.drawCircle(rect.centerX() + k * dot * 2.6f, rect.centerY(), dot, fillPaint)
+                        canvas.drawCircle(iconRect.centerX() + k * dot * 2.6f, iconRect.centerY(), dot, fillPaint)
                     }
                 }
             }
 
-            if (focused) {
-                drawTooltip(canvas, item.label, rect.centerX(), rect.top - h * 0.055f, h, dark)
-            }
+            val text = trim(labelPaint, item.label, tileW * 0.92f)
+            canvas.drawText(text, tile.centerX(), tile.top + tileH * 0.88f, labelPaint)
         }
-    }
-
-    private fun drawTooltip(canvas: Canvas, label: String, cx: Float, centerY: Float, h: Float, dark: Boolean) {
-        tooltipPaint.textSize = h * 0.025f
-        tooltipPaint.color = if (dark) COLOR_TEXT else 0xFF1B2430.toInt()
-        val padding = tooltipPaint.textSize * 0.9f
-        val width = tooltipPaint.measureText(label) + padding * 2f
-        val height = tooltipPaint.textSize * 2.0f
-        val left = cx - width / 2f
-        fillPaint.color = if (dark) 0xE01A2027.toInt() else 0xF2FFFFFF.toInt()
-        roundRect(canvas, left, centerY - height / 2f, left + width, centerY + height / 2f, height * 0.3f, fillPaint)
-        strokePaint.color = if (dark) 0x40FFFFFF else 0x33000000
-        strokePaint.strokeWidth = dp(1f)
-        roundRect(canvas, left, centerY - height / 2f, left + width, centerY + height / 2f, height * 0.3f, strokePaint)
-        canvas.drawText(label, cx, centerY - (tooltipPaint.descent() + tooltipPaint.ascent()) / 2f, tooltipPaint)
     }
 
     private fun drawHintCard(canvas: Canvas, w: Float, h: Float) {

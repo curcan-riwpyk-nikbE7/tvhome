@@ -39,3 +39,11 @@ SIL Open Font License 1.1. Full text: [outfit-OFL.txt](outfit-OFL.txt).
 
 `app/src/main/assets/wallpapers/photo.jpg` — "Rainier Sunset" by Ethan Conley,
 [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:Rainier_Sunset_(179304687).jpeg), CC0.
+
+## Themes from cleanyourtv
+
+`app/src/main/assets/themes/` — темы `ambient-glass` и `nature-calm`
+из [Gathin23/cleanyourtv](https://github.com/Gathin23/cleanyourtv)
+(MIT, © 2026 Gathin), формат `config.json` + `wallpapers/` + `captions.txt`
+используется как есть. Фотографии — CC0 1.0 / Unsplash License,
+авторы перечислены в `assets/themes/<тема>/CREDITS.md`.

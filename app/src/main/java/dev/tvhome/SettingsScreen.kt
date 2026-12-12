@@ -39,6 +39,7 @@ class SettingsScreen(
     private class Row(val title: String, val kind: Int, val action: Int)
 
     private val rows = listOf(
+        Row("Тема", KIND_VALUE, ACT_THEME),
         Row("Обои", KIND_VALUE, ACT_WALLPAPER),
         Row("Формат часов", KIND_TOGGLE, ACT_CLOCK),
         Row("Дата", KIND_TOGGLE, ACT_DATE),
@@ -79,8 +80,22 @@ class SettingsScreen(
 
     private fun adjust(direction: Int) {
         when (rows[selected].action) {
+            ACT_THEME -> {
+                val ids = themeIds() + "procedural"
+                val current = ids.indexOf(prefs.themeId).coerceAtLeast(0)
+                prefs.themeId = ids[(current + direction + ids.size) % ids.size]
+                prefs.wallpaperIndex = 0
+                prefs.wallpaperAt = 0L
+                invalidate()
+            }
             ACT_WALLPAPER -> {
-                prefs.wallpaper = (prefs.wallpaper + direction + painter.count()) % painter.count()
+                val theme = ThemeStore.byId(context, prefs.themeId)
+                if (theme != null && theme.wallpapers.isNotEmpty()) {
+                    prefs.wallpaperIndex = Math.floorMod(prefs.wallpaperIndex + direction, theme.wallpapers.size)
+                    prefs.wallpaperAt = System.currentTimeMillis()
+                } else {
+                    prefs.wallpaper = (prefs.wallpaper + direction + painter.count()) % painter.count()
+                }
                 invalidate()
             }
             ACT_DOCK -> {
@@ -113,7 +128,7 @@ class SettingsScreen(
 
     private fun activate() {
         when (rows[selected].action) {
-            ACT_WALLPAPER, ACT_DOCK, ACT_CITY -> adjust(1)
+            ACT_WALLPAPER, ACT_DOCK, ACT_CITY, ACT_THEME -> adjust(1)
             ACT_CLOCK, ACT_DATE, ACT_SECONDS -> toggle()
             ACT_WEATHER -> {
                 onRefreshWeather()
@@ -124,8 +139,19 @@ class SettingsScreen(
         }
     }
 
+    private fun themeIds(): List<String> = ThemeStore.bundled(context).map { it.id }
+
     private fun valueOf(action: Int): String = when (action) {
-        ACT_WALLPAPER -> painter.name(prefs.wallpaper)
+        ACT_THEME -> ThemeStore.byId(context, prefs.themeId)?.title ?: "Градиенты"
+        ACT_WALLPAPER -> {
+            val theme = ThemeStore.byId(context, prefs.themeId)
+            if (theme != null && theme.wallpapers.isNotEmpty()) {
+                val path = theme.wallpapers[Math.floorMod(prefs.wallpaperIndex, theme.wallpapers.size)]
+                theme.captionFor(path) ?: "${Math.floorMod(prefs.wallpaperIndex, theme.wallpapers.size) + 1}/${theme.wallpapers.size}"
+            } else {
+                painter.name(prefs.wallpaper)
+            }
+        }
         ACT_CLOCK -> if (prefs.clock24) "24 часа" else "12 часов"
         ACT_DATE -> if (prefs.showDate) "Показывать" else "Скрыта"
         ACT_SECONDS -> if (prefs.showSeconds) "Показывать" else "Скрыты"
@@ -219,5 +245,6 @@ class SettingsScreen(
         const val ACT_SYSTEM = 7
         const val ACT_CITY = 8
         const val ACT_WEATHER = 9
+        const val ACT_THEME = 10
     }
 }

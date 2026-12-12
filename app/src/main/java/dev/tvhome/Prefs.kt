@@ -6,6 +6,22 @@ import android.content.Context
 class Prefs(context: Context) {
     private val sp = context.getSharedPreferences("tvhome", Context.MODE_PRIVATE)
 
+    /** Bundled theme id (see ThemeStore), or "procedural" for the drawn gradients. */
+    var themeId: String
+        get() = sp.getString(KEY_THEME, "ambient-glass") ?: "ambient-glass"
+        set(value) = sp.edit().putString(KEY_THEME, value).apply()
+
+    /** Index of the current wallpaper inside the theme. */
+    var wallpaperIndex: Int
+        get() = sp.getInt(KEY_WALL_INDEX, 0)
+        set(value) = sp.edit().putInt(KEY_WALL_INDEX, value).apply()
+
+    /** When the wallpaper was last rotated. */
+    var wallpaperAt: Long
+        get() = sp.getLong(KEY_WALL_AT, 0L)
+        set(value) = sp.edit().putLong(KEY_WALL_AT, value).apply()
+
+    /** Wallpaper of the procedural set (used when themeId == "procedural"). */
     var wallpaper: Int
         get() = sp.getInt(KEY_WALLPAPER, 4)
         set(value) = sp.edit().putInt(KEY_WALLPAPER, value).apply()
@@ -54,6 +70,9 @@ class Prefs(context: Context) {
 
     private companion object {
         const val KEY_WALLPAPER = "wallpaper"
+        const val KEY_THEME = "theme"
+        const val KEY_WALL_INDEX = "wallIndex"
+        const val KEY_WALL_AT = "wallAt"
         const val KEY_CLOCK24 = "clock24"
         const val KEY_DATE = "date"
         const val KEY_DOCK = "dock"

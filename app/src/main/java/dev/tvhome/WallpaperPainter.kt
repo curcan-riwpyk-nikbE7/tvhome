@@ -49,6 +49,75 @@ class WallpaperPainter(private val context: android.content.Context) {
         else -> Color.rgb(0xC9, 0xD8, 0xFF)
     }
 
+    /** Theme wallpaper from assets, center-cropped, dimmed and grained. Two bitmaps are kept. */
+    private val themeCache = object : LinkedHashMap<String, Bitmap>(2, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>): Boolean = size > 2
+    }
+
+    fun themeWallpaper(context: android.content.Context, width: Int, height: Int, assetPath: String, dimPercent: Int): Bitmap? {
+        val key = "$assetPath@${width}x$height@$dimPercent"
+        themeCache[key]?.let { return it }
+        val image = runCatching {
+            context.assets.open(assetPath).use { BitmapFactory.decodeStream(it) }
+        }.getOrNull() ?: return null
+
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.drawColor(Color.BLACK)
+        val scale = maxOf(width.toFloat() / image.width, height.toFloat() / image.height)
+        val dw = image.width * scale
+        val dh = image.height * scale
+        canvas.drawBitmap(
+            image,
+            null,
+            RectF((width - dw) / 2f, (height - dh) / 2f, (width + dw) / 2f, (height + dh) / 2f),
+            Paint(Paint.FILTER_BITMAP_FLAG),
+        )
+        if (dimPercent > 0) {
+            val paint = Paint()
+            paint.color = Color.argb(dimPercent * 255 / 100, 0, 0, 0)
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
+        }
+        grain(canvas, width, height)
+        themeCache[key] = bitmap
+        return bitmap
+    }
+
+    /** True when a bundled wallpaper is dark, so the dock can pick glass or ink. */
+    private val assetDarkCache = HashMap<String, Boolean>()
+
+    fun assetIsDark(context: android.content.Context, assetPath: String): Boolean {
+        assetDarkCache[assetPath]?.let { return it }
+        val image = runCatching {
+            context.assets.open(assetPath).use { BitmapFactory.decodeStream(it) }
+        }.getOrNull() ?: return true
+        val sample = Bitmap.createBitmap(24, 14, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(sample)
+        val scale = maxOf(sample.width / image.width.toFloat(), sample.height / image.height.toFloat())
+        val dw = image.width * scale
+        val dh = image.height * scale
+        canvas.drawBitmap(
+            image,
+            null,
+            RectF((sample.width - dw) / 2f, (sample.height - dh) / 2f, (sample.width + dw) / 2f, (sample.height + dh) / 2f),
+            Paint(Paint.FILTER_BITMAP_FLAG),
+        )
+        var total = 0.0
+        var counted = 0
+        val from = (sample.height * 0.6f).toInt()
+        for (x in 0 until sample.width) {
+            for (y in from until sample.height) {
+                val pixel = sample.getPixel(x, y)
+                total += 0.2126 * ((pixel shr 16) and 0xFF) + 0.7152 * ((pixel shr 8) and 0xFF) + 0.0722 * (pixel and 0xFF)
+                counted++
+            }
+        }
+        sample.recycle()
+        val dark = total / counted.coerceAtLeast(1) < 120
+        assetDarkCache[assetPath] = dark
+        return dark
+    }
+
     /** True when the wallpaper is mostly dark: the dock then uses a dark panel. */
     fun isDark(theme: Int): Boolean {
         val t = theme % count()
