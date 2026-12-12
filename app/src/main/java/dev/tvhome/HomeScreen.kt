@@ -54,43 +54,43 @@ class HomeScreen(
 
     private val greetingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = COLOR_TEXT
-        typeface = Typeface.create("sans-serif", Typeface.BOLD)
+        typeface = UiFont.bold(context)
         textAlign = Paint.Align.CENTER
     }
     private val clockPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = COLOR_TEXT
-        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        typeface = UiFont.bold(context)
         textAlign = Paint.Align.CENTER
     }
     private val infoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = COLOR_TEXT
-        typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+        typeface = UiFont.regular(context)
         textAlign = Paint.Align.CENTER
     }
     private val pillText = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = COLOR_TEXT
-        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        typeface = UiFont.bold(context)
         textAlign = Paint.Align.LEFT
     }
     private val premiumPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = COLOR_TEXT
-        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        typeface = UiFont.bold(context)
         textAlign = Paint.Align.CENTER
         letterSpacing = 0.14f
     }
     private val tooltipPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = COLOR_TEXT
-        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        typeface = UiFont.bold(context)
         textAlign = Paint.Align.CENTER
     }
     private val hintTitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xFF1B2430.toInt()
-        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        typeface = UiFont.bold(context)
         textAlign = Paint.Align.CENTER
     }
     private val hintActionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xFF3E6FA8.toInt()
-        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        typeface = UiFont.bold(context)
         textAlign = Paint.Align.CENTER
     }
     private val glyphPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

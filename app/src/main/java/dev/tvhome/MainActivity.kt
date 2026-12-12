@@ -2,7 +2,10 @@ package dev.tvhome
 
 import android.app.Activity
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.KeyEvent
+import java.util.concurrent.Executors
 
 /**
  * Single-activity launcher host. Every screen is a custom drawn [Screen];
@@ -17,6 +20,9 @@ class MainActivity : Activity() {
     private var apps: List<AppEntry> = emptyList()
     private var current: Screen? = null
     private var home: HomeScreen? = null
+
+    private val weatherExecutor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -33,6 +39,25 @@ class MainActivity : Activity() {
         if (fresh.map { it.packageName } != apps.map { it.packageName }) {
             apps = fresh
             if (current === home) showHome()
+        }
+        refreshWeather(force = false)
+    }
+
+    private fun refreshWeather(force: Boolean) {
+        val now = System.currentTimeMillis()
+        if (!force && now - prefs.weatherAt < WEATHER_TTL_MS) return
+        val city = prefs.city.trim()
+        if (city.isEmpty()) return
+        weatherExecutor.execute {
+            val report = runCatching { WeatherClient.fetch(city) }
+                .onFailure { android.util.Log.w("TVHome", "weather failed for $city", it) }
+                .getOrNull() ?: return@execute
+            mainHandler.post {
+                if (isFinishing || isDestroyed) return@post
+                prefs.temperature = WeatherClient.format(report.tempC)
+                prefs.weatherAt = System.currentTimeMillis()
+                current?.invalidate()
+            }
         }
     }
 
@@ -64,7 +89,15 @@ class MainActivity : Activity() {
     }
 
     private fun showSettings() {
-        show(SettingsScreen(this, prefs, painter) { showAllApps() })
+        show(
+            SettingsScreen(
+                this,
+                prefs,
+                painter,
+                onOpenAllApps = { showAllApps() },
+                onRefreshWeather = { refreshWeather(force = true) },
+            ),
+        )
     }
 
     private fun show(screen: Screen) {
@@ -91,5 +124,14 @@ class MainActivity : Activity() {
     @Deprecated("Kept for older API levels; back is handled in onKeyDown")
     override fun onBackPressed() {
         if (current != null && current !== home) showHome()
+    }
+
+    override fun onDestroy() {
+        weatherExecutor.shutdownNow()
+        super.onDestroy()
+    }
+
+    private companion object {
+        const val WEATHER_TTL_MS = 30 * 60 * 1000L
     }
 }

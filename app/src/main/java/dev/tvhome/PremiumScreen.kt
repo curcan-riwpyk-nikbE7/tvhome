@@ -23,23 +23,23 @@ class PremiumScreen(
 
     private val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = COLOR_TEXT
-        typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+        typeface = UiFont.regular(context)
     }
     private val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xFFC9D8E6.toInt()
-        typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+        typeface = UiFont.regular(context)
     }
     private val rowTitle = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = COLOR_TEXT
-        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        typeface = UiFont.bold(context)
     }
     private val rowSub = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xFF9FB0C0.toInt()
-        typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+        typeface = UiFont.regular(context)
     }
     private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0x99A7B4C2.toInt()
-        typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+        typeface = UiFont.regular(context)
         textAlign = Paint.Align.CENTER
     }
 

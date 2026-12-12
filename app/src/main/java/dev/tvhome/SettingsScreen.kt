@@ -12,26 +12,27 @@ class SettingsScreen(
     private val prefs: Prefs,
     private val painter: WallpaperPainter,
     private val onOpenAllApps: () -> Unit,
+    private val onRefreshWeather: () -> Unit,
 ) : Screen(context) {
 
     private var selected = 0
 
     private val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = COLOR_TEXT
-        typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+        typeface = UiFont.regular(context)
     }
     private val rowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = COLOR_TEXT
-        typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+        typeface = UiFont.regular(context)
     }
     private val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = COLOR_TEXT_DIM
-        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        typeface = UiFont.bold(context)
         textAlign = Paint.Align.RIGHT
     }
     private val hintPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0x99A7B4C2.toInt()
-        typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+        typeface = UiFont.regular(context)
         textAlign = Paint.Align.CENTER
     }
 
@@ -43,6 +44,8 @@ class SettingsScreen(
         Row("Дата", KIND_TOGGLE, ACT_DATE),
         Row("Секунды", KIND_TOGGLE, ACT_SECONDS),
         Row("Значков в панели", KIND_VALUE, ACT_DOCK),
+        Row("Город погоды", KIND_VALUE, ACT_CITY),
+        Row("Погода", KIND_ACTION, ACT_WEATHER),
         Row("Все приложения", KIND_ACTION, ACT_ALL_APPS),
         Row("Настройки Android", KIND_ACTION, ACT_SYSTEM),
         Row("О программе", KIND_INFO, ACT_NONE),
@@ -84,6 +87,15 @@ class SettingsScreen(
                 prefs.dockSlots = (prefs.dockSlots + direction).coerceIn(3, 7)
                 invalidate()
             }
+            ACT_CITY -> {
+                val current = CITIES.indexOf(prefs.city).coerceAtLeast(0)
+                val next = (current + direction + CITIES.size) % CITIES.size
+                prefs.city = CITIES[next]
+                prefs.temperature = ""
+                prefs.weatherAt = 0L
+                onRefreshWeather()
+                invalidate()
+            }
             ACT_CLOCK, ACT_DATE, ACT_SECONDS -> {
                 toggle()
             }
@@ -101,8 +113,12 @@ class SettingsScreen(
 
     private fun activate() {
         when (rows[selected].action) {
-            ACT_WALLPAPER, ACT_DOCK -> adjust(1)
+            ACT_WALLPAPER, ACT_DOCK, ACT_CITY -> adjust(1)
             ACT_CLOCK, ACT_DATE, ACT_SECONDS -> toggle()
+            ACT_WEATHER -> {
+                onRefreshWeather()
+                invalidate()
+            }
             ACT_ALL_APPS -> onOpenAllApps()
             ACT_SYSTEM -> LauncherApps.openSystemSettings(context)
         }
@@ -114,6 +130,8 @@ class SettingsScreen(
         ACT_DATE -> if (prefs.showDate) "Показывать" else "Скрыта"
         ACT_SECONDS -> if (prefs.showSeconds) "Показывать" else "Скрыты"
         ACT_DOCK -> "${prefs.dockSlots}"
+        ACT_CITY -> prefs.city
+        ACT_WEATHER -> prefs.temperature.ifBlank { "Обновить" }
         ACT_ALL_APPS -> "Открыть ›"
         ACT_SYSTEM -> "Открыть ›"
         else -> version(context)
@@ -129,7 +147,7 @@ class SettingsScreen(
         if (w <= 0f || h <= 0f) return
 
         canvas.drawBitmap(painter.bitmap(width, height, prefs.wallpaper), 0f, 0f, null)
-        fillPaint.color = 0xD8070B10.toInt()
+        fillPaint.color = 0xE6070B10.toInt()
         canvas.drawRect(0f, 0f, w, h, fillPaint)
 
         val accent = painter.accent(prefs.wallpaper)
@@ -143,8 +161,8 @@ class SettingsScreen(
         canvas.drawText("TV Home · ${version(context)}", contentLeft, h * 0.145f, titlePaint)
         titlePaint.color = COLOR_TEXT
 
-        val rowHeight = minOf(h * 0.082f, dp(56f))
-        val top = h * 0.155f
+        val rowHeight = minOf(h * 0.068f, dp(46f))
+        val top = h * 0.145f
 
         rows.forEachIndexed { index, row ->
             val rowTop = top + index * rowHeight
@@ -181,6 +199,11 @@ class SettingsScreen(
     }
 
     private companion object {
+        val CITIES = listOf(
+            "Ижевск", "Москва", "Санкт-Петербург", "Казань", "Екатеринбург",
+            "Новосибирск", "Краснодар", "Владивосток", "Самара", "Уфа",
+        )
+
         const val KIND_VALUE = 0
         const val KIND_TOGGLE = 1
         const val KIND_ACTION = 2
@@ -194,5 +217,7 @@ class SettingsScreen(
         const val ACT_DOCK = 5
         const val ACT_ALL_APPS = 6
         const val ACT_SYSTEM = 7
+        const val ACT_CITY = 8
+        const val ACT_WEATHER = 9
     }
 }

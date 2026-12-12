@@ -32,15 +32,20 @@ class Prefs(context: Context) {
         get() = sp.getBoolean(KEY_DIM, false)
         set(value) = sp.edit().putBoolean(KEY_DIM, value).apply()
 
-    /** Optional city shown next to the date. */
+    /** City for the weather line. */
     var city: String
-        get() = sp.getString(KEY_CITY, "") ?: ""
+        get() = sp.getString(KEY_CITY, "Ижевск") ?: "Ижевск"
         set(value) = sp.edit().putString(KEY_CITY, value).apply()
 
     /** Cached temperature string, e.g. "-5°". */
     var temperature: String
         get() = sp.getString(KEY_TEMP, "") ?: ""
         set(value) = sp.edit().putString(KEY_TEMP, value).apply()
+
+    /** When the temperature was last fetched successfully. */
+    var weatherAt: Long
+        get() = sp.getLong(KEY_WEATHER_AT, 0L)
+        set(value) = sp.edit().putLong(KEY_WEATHER_AT, value).apply()
 
     /** The "TV Home replaced your old home" card on the right side. */
     var hintDismissed: Boolean
@@ -56,6 +61,7 @@ class Prefs(context: Context) {
         const val KEY_DIM = "dim"
         const val KEY_CITY = "city"
         const val KEY_TEMP = "temp"
+        const val KEY_WEATHER_AT = "weatherAt"
         const val KEY_HINT = "hint"
     }
 }
