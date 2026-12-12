@@ -1,0 +1,27 @@
+# Gradle / Android build output
+.gradle/
+.gradle-home/
+.android-home/
+.home/
+build/
+app/build/
+local.properties
+*.iml
+.idea/
+.DS_Store
+
+# local tooling (portable git, gradle cache copies)
+.tools/
+*.url
+repo.json
+
+# signing material — never commit a real keystore
+keystore/
+*.jks
+*.keystore
+
+# generated APKs are published as GitHub releases, not in git
+dist/
+
+# raw emulator screenshots (curated copies live in docs/screens)
+shots/
