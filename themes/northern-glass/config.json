@@ -1,0 +1,22 @@
+{
+  "background_color": "#05070C",
+  "wallpaper": true,
+  "wallpaper_rotation_minutes": 60,
+  "wallpaper_order": "sequential",
+  "wallpaper_moods": {
+    "morning": ["morning.jpg"],
+    "evening": ["evening.jpg"],
+    "night": ["night.jpg"]
+  },
+  "wallpaper_dim": 10,
+  "wallpaper_captions": true,
+  "dock_glass": true,
+  "dock_opacity": 40,
+  "dock_even_padding": true,
+  "columns": 5,
+  "fill_dock": true,
+  "icon_only_buttons": true,
+  "icon_only_inputs": true,
+  "reduced_motion": true,
+  "sky_intensity": 0
+}
