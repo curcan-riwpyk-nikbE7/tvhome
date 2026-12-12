@@ -27,6 +27,7 @@ class WallpaperPainter(private val context: android.content.Context) {
     private var cachedH = 0
     private var cachedTheme = -1
     private var noise: Bitmap? = null
+    private val darkCache = HashMap<Int, Boolean>()
     private var photo: Bitmap? = null
     private var photoLoaded = false
 
@@ -46,6 +47,44 @@ class WallpaperPainter(private val context: android.content.Context) {
         2 -> Color.rgb(0xFF, 0xB8, 0x6B)
         3 -> Color.rgb(0x9C, 0xB4, 0xFF)
         else -> Color.rgb(0xC9, 0xD8, 0xFF)
+    }
+
+    /** True when the wallpaper is mostly dark: the dock then uses a dark panel. */
+    fun isDark(theme: Int): Boolean {
+        val t = theme % count()
+        darkCache[t]?.let { return it }
+        val dark = if (t != 4) {
+            true
+        } else {
+            val image = photoBitmap() ?: return true
+            val sample = Bitmap.createBitmap(24, 14, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(sample)
+            val scale = maxOf(sample.width / image.width.toFloat(), sample.height / image.height.toFloat())
+            val dw = image.width * scale
+            val dh = image.height * scale
+            canvas.drawBitmap(
+                image,
+                null,
+                RectF((sample.width - dw) / 2f, (sample.height - dh) / 2f, (sample.width + dw) / 2f, (sample.height + dh) / 2f),
+                Paint(Paint.FILTER_BITMAP_FLAG),
+            )
+            var total = 0.0
+            var count = 0
+            for (x in 0 until sample.width) {
+                for (y in 0 until sample.height) {
+                    val pixel = sample.getPixel(x, y)
+                    val r = (pixel shr 16) and 0xFF
+                    val g = (pixel shr 8) and 0xFF
+                    val b = pixel and 0xFF
+                    total += 0.2126 * r + 0.7152 * g + 0.0722 * b
+                    count++
+                }
+            }
+            sample.recycle()
+            total / count.coerceAtLeast(1) < 110
+        }
+        darkCache[t] = dark
+        return dark
     }
 
     /** Optional photo wallpaper shipped in assets/wallpapers/photo.jpg. */

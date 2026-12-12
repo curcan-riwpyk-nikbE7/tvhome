@@ -71,7 +71,7 @@ class HomeScreen(
     }
     private val infoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = COLOR_TEXT
-        typeface = UiFont.regular(context)
+        typeface = UiFont.medium(context)
         textAlign = Paint.Align.CENTER
         setShadowLayer(8f, 0f, 2f, 0x8C000000.toInt())
     }
@@ -87,6 +87,11 @@ class HomeScreen(
         letterSpacing = 0.14f
     }
     private val tooltipPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = COLOR_TEXT
+        typeface = UiFont.bold(context)
+        textAlign = Paint.Align.CENTER
+    }
+    private val letterPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = COLOR_TEXT
         typeface = UiFont.bold(context)
         textAlign = Paint.Align.CENTER
@@ -467,13 +472,21 @@ class HomeScreen(
         val panelBottom = panelTop + size + padding * 2f
         val radius = (panelBottom - panelTop) / 2.6f
 
-        fillPaint.color = 0xD9EFF2F6.toInt()
+        // The panel follows the wallpaper: dark glass on dark scenes, light glass on photos.
+        val dark = painter.isDark(prefs.wallpaper)
+        val accent = painter.accent(prefs.wallpaper)
+        val panelColor = if (dark) 0xB30B1118.toInt() else 0xD9EFF2F6.toInt()
+        val panelBorder = if (dark) 0x2EFFFFFF else 0x26000000
+        val tileColor = if (dark) 0x33FFFFFF else 0xFFE4EAF1.toInt()
+        val tileGlyph = if (dark) 0xFFE6EEF7.toInt() else 0xFF2A3138.toInt()
+        val focusFill = if (dark) 0x59FFFFFF else 0xFFFFFFFF.toInt()
+
+        fillPaint.color = panelColor
         roundRect(canvas, panelLeft, panelTop, panelLeft + totalWidth, panelBottom, radius, fillPaint)
-        strokePaint.color = 0x33FFFFFF
+        strokePaint.color = panelBorder
         strokePaint.strokeWidth = dp(1f)
         roundRect(canvas, panelLeft, panelTop, panelLeft + totalWidth, panelBottom, radius, strokePaint)
 
-        val accent = painter.accent(prefs.wallpaper)
         val iconTop = panelTop + padding
         for (i in dock.indices) {
             val left = panelLeft + padding + i * (size + gap)
@@ -482,11 +495,12 @@ class HomeScreen(
             val focused = !inActions && dockIndex == i
 
             if (focused) {
-                fillPaint.color = 0xFFFFFFFF.toInt()
-                roundRect(canvas, rect.left - gap * 0.55f, rect.top - gap * 0.55f, rect.right + gap * 0.55f, rect.bottom + gap * 0.55f, size * 0.32f, fillPaint)
+                val inset = gap * 0.55f
+                fillPaint.color = focusFill
+                roundRect(canvas, rect.left - inset, rect.top - inset, rect.right + inset, rect.bottom + inset, size * 0.32f, fillPaint)
                 strokePaint.color = accent
-                strokePaint.strokeWidth = dp(2f)
-                roundRect(canvas, rect.left - gap * 0.55f, rect.top - gap * 0.55f, rect.right + gap * 0.55f, rect.bottom + gap * 0.55f, size * 0.32f, strokePaint)
+                strokePaint.strokeWidth = dp(2.2f)
+                roundRect(canvas, rect.left - inset, rect.top - inset, rect.right + inset, rect.bottom + inset, size * 0.32f, strokePaint)
             }
 
             when (item.kind) {
@@ -495,20 +509,26 @@ class HomeScreen(
                     if (bitmap != null) {
                         canvas.drawBitmap(bitmap, null, rect, null)
                     } else {
-                        fillPaint.color = 0xFF243447.toInt()
+                        // Some TV apps ship a blank icon: show the first letter instead.
+                        fillPaint.color = tileColor
                         roundRect(canvas, rect.left, rect.top, rect.right, rect.bottom, size * 0.26f, fillPaint)
+                        letterPaint.color = tileGlyph
+                        letterPaint.textSize = size * 0.46f
+                        val title = item.entry?.label?.take(1)?.uppercase(Locale.getDefault()) ?: "?"
+                        val baseline = rect.centerY() - (letterPaint.descent() + letterPaint.ascent()) / 2f
+                        canvas.drawText(title, rect.centerX(), baseline, letterPaint)
                     }
                 }
                 KIND_SETTINGS -> {
-                    fillPaint.color = 0xFFDCE3EC.toInt()
+                    fillPaint.color = tileColor
                     roundRect(canvas, rect.left, rect.top, rect.right, rect.bottom, size * 0.26f, fillPaint)
-                    glyphPaint.color = 0xFF2A3138.toInt()
+                    glyphPaint.color = tileGlyph
                     drawGearGlyph(canvas, rect.centerX(), rect.centerY(), size * 0.5f)
                 }
                 else -> {
-                    fillPaint.color = 0xFFDCE3EC.toInt()
+                    fillPaint.color = tileColor
                     roundRect(canvas, rect.left, rect.top, rect.right, rect.bottom, size * 0.26f, fillPaint)
-                    fillPaint.color = 0xFF2A3138.toInt()
+                    fillPaint.color = tileGlyph
                     val dot = size * 0.050f
                     for (k in -1..1) {
                         canvas.drawCircle(rect.centerX() + k * dot * 2.6f, rect.centerY(), dot, fillPaint)
@@ -517,26 +537,25 @@ class HomeScreen(
             }
 
             if (focused) {
-                drawTooltip(canvas, item.label, rect.centerX(), rect.top - h * 0.055f, h)
+                drawTooltip(canvas, item.label, rect.centerX(), rect.top - h * 0.055f, h, dark)
             }
         }
     }
 
-    private fun drawTooltip(canvas: Canvas, label: String, cx: Float, centerY: Float, h: Float) {
+    private fun drawTooltip(canvas: Canvas, label: String, cx: Float, centerY: Float, h: Float, dark: Boolean) {
         tooltipPaint.textSize = h * 0.025f
+        tooltipPaint.color = if (dark) COLOR_TEXT else 0xFF1B2430.toInt()
         val padding = tooltipPaint.textSize * 0.9f
         val width = tooltipPaint.measureText(label) + padding * 2f
         val height = tooltipPaint.textSize * 2.0f
         val left = cx - width / 2f
-        fillPaint.color = 0xE01A2027.toInt()
+        fillPaint.color = if (dark) 0xE01A2027.toInt() else 0xF2FFFFFF.toInt()
         roundRect(canvas, left, centerY - height / 2f, left + width, centerY + height / 2f, height * 0.3f, fillPaint)
-        strokePaint.color = 0x40FFFFFF
+        strokePaint.color = if (dark) 0x40FFFFFF else 0x33000000
         strokePaint.strokeWidth = dp(1f)
         roundRect(canvas, left, centerY - height / 2f, left + width, centerY + height / 2f, height * 0.3f, strokePaint)
         canvas.drawText(label, cx, centerY - (tooltipPaint.descent() + tooltipPaint.ascent()) / 2f, tooltipPaint)
     }
-
-    // ------------------------------------------------------------ hint card
 
     private fun drawHintCard(canvas: Canvas, w: Float, h: Float) {
         if (!hintVisible) return

@@ -90,13 +90,39 @@ object LauncherApps {
 class IconCache(private val context: Context) {
     private val cache = HashMap<String, Bitmap?>()
 
+    /** Returns null when the app has no icon or the launcher drew a blank one. */
     fun icon(entry: AppEntry): Bitmap? = cache.getOrPut(entry.packageName) {
         try {
-            val drawable = context.packageManager.getActivityIcon(entry.component)
-            drawable.toBitmap(128, 128)
+            val bitmap = context.packageManager.getActivityIcon(entry.component).toBitmap(128, 128)
+            if (isBlank(bitmap)) null else bitmap
         } catch (_: Exception) {
             null
         }
+    }
+
+    /** A fully transparent or fully white bitmap means the icon is useless. */
+    private fun isBlank(bitmap: Bitmap): Boolean {
+        var visible = 0
+        var colored = 0
+        var x = 0
+        while (x < bitmap.width) {
+            var y = 0
+            while (y < bitmap.height) {
+                val pixel = bitmap.getPixel(x, y)
+                val alpha = (pixel ushr 24) and 0xFF
+                if (alpha > 8) {
+                    visible++
+                    val r = (pixel shr 16) and 0xFF
+                    val g = (pixel shr 8) and 0xFF
+                    val b = pixel and 0xFF
+                    if (r < 245 || g < 245 || b < 245) colored++
+                }
+                y += 8
+            }
+            x += 8
+        }
+        if (visible == 0) return true
+        return colored * 100 / visible < 2
     }
 
     private fun Drawable.toBitmap(width: Int, height: Int): Bitmap {
